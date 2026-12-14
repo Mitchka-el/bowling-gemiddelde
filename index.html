@@ -567,7 +567,889 @@
 
     const LEAGUES = ["Duo", "BBC", "LHL", "Quattro"];
     const STORAGE_KEY = "bowling_gemiddelde_overzicht_v1";
-// ... existing code ... -->
+
+    // Startbalans t/m week 13 per competitie (gebaseerd op je overzicht tot en met week 14)
+    // Week 14 bestaat uit Duo (151, 165, 172 = 488 pins, 3 games) en Quattro (208, 174, 168 = 550 pins, 3 games)
+    // Totaal week 14 = 6 games en 1.038 pins -> samen met week 13 (67 games, 12.498 pins) = 73 games, 13.536 pins (185,4)
+    const WEEK_14_PRESET = {
+      baseline: {
+        Duo: { games: 38, pins: 6972, highGame: 0 },
+        BBC: { games: 15, pins: 2908, highGame: 0 },
+        LHL: { games: 8, pins: 1479, highGame: 0 },
+        Quattro: { games: 6, pins: 1139, highGame: 0 }
+      },
+      sessions: [
+        {
+          id: "preset-w14-duo",
+          week: 14,
+          league: "Duo",
+          scores: [151, 165, 172],
+          note: "Week 14 Duo (voorgeladen startdata)"
+        },
+        {
+          id: "preset-w14-quattro",
+          week: 14,
+          league: "Quattro",
+          scores: [208, 174, 168],
+          note: "Week 14 Quattro (voorgeladen startdata)"
+        }
+      ]
+    };
+
+    function createEmptyBaseline() {
+      return {
+        Duo: { games: 0, pins: 0, highGame: 0 },
+        BBC: { games: 0, pins: 0, highGame: 0 },
+        LHL: { games: 0, pins: 0, highGame: 0 },
+        Quattro: { games: 0, pins: 0, highGame: 0 }
+      };
+    }
+
+    function generateId() {
+      if (typeof crypto !== "undefined" && crypto.randomUUID) {
+        return crypto.randomUUID();
+      }
+      return "sess-" + Date.now().toString(36) + "-" + Math.random().toString(36).substring(2, 8);
+    }
+
+    let appState = {
+      baseline: createEmptyBaseline(),
+      sessions: [],
+      hasWeek14PresetLoaded: false
+    };
+
+    let activeLeagueFilter = "ALL";
+    let activeSortOrder = "week-desc";
+    let inputMode = "individual"; // "individual" | "quick"
+    let individualGameCount = 3;
+    let pendingConfirmCallback = null;
+    let toastTimeoutId = null;
+
+    function showToast(message, type = "info") {
+      const banner = document.getElementById("toastBanner");
+      if (!banner) return;
+
+      const styles = {
+        info: "bg-sky-500/15 text-sky-200 border-sky-500/35",
+        success: "bg-emerald-500/15 text-emerald-200 border-emerald-500/35",
+        error: "bg-red-500/15 text-red-200 border-red-500/35",
+        warning: "bg-amber-500/15 text-amber-200 border-amber-500/35"
+      };
+
+      banner.className = `rounded-xl px-4 py-3 text-sm font-semibold border transition-all animate-pop ${styles[type] || styles.info}`;
+      banner.textContent = message;
+      banner.classList.remove("hidden");
+
+      if (toastTimeoutId) clearTimeout(toastTimeoutId);
+      toastTimeoutId = setTimeout(() => {
+        banner.classList.add("hidden");
+      }, 4200);
+    }
+
+    function openConfirmDialog(title, message, onConfirm) {
+      document.getElementById("confirmDialogTitle").textContent = title;
+      document.getElementById("confirmDialogMessage").textContent = message;
+      pendingConfirmCallback = onConfirm;
+      document.getElementById("confirmDialogModal").classList.remove("hidden");
+    }
+
+    function closeConfirmDialog() {
+      pendingConfirmCallback = null;
+      document.getElementById("confirmDialogModal").classList.add("hidden");
+    }
+
+    document.getElementById("confirmDialogCancelBtn").addEventListener("click", closeConfirmDialog);
+    document.getElementById("confirmDialogOkBtn").addEventListener("click", () => {
+      const cb = pendingConfirmCallback;
+      closeConfirmDialog();
+      if (typeof cb === "function") cb();
+    });
+
+    function normalizeState(raw) {
+      const clean = {
+        baseline: createEmptyBaseline(),
+        sessions: [],
+        hasWeek14PresetLoaded: Boolean(raw && raw.hasWeek14PresetLoaded)
+      };
+
+      if (raw && raw.baseline && typeof raw.baseline === "object") {
+        LEAGUES.forEach((league) => {
+          const item = raw.baseline[league] || {};
+          const games = Math.max(0, Math.floor(Number(item.games) || 0));
+          const pins = Math.max(0, Math.floor(Number(item.pins) || 0));
+          const highGame = Math.max(0, Math.min(300, Math.floor(Number(item.highGame) || 0)));
+          clean.baseline[league] = { games, pins, highGame };
+        });
+      }
+
+      if (raw && Array.isArray(raw.sessions)) {
+        clean.sessions = raw.sessions
+          .map((s, idx) => {
+            const league = LEAGUES.includes(s.league) ? s.league : "Duo";
+            const week = Math.max(1, Math.min(60, Math.floor(Number(s.week) || 1)));
+            const scores = Array.isArray(s.scores)
+              ? s.scores
+                  .map((n) => Number(n))
+                  .filter((n) => Number.isFinite(n) && n >= 0 && n <= 300)
+                  .map((n) => Math.round(n))
+              : [];
+            return {
+              id: typeof s.id === "string" && s.id.trim() ? s.id.trim() : `sess-${idx}-${generateId()}`,
+              week,
+              league,
+              scores,
+              note: typeof s.note === "string" ? s.note.trim().slice(0, 120) : ""
+            };
+          })
+          .filter((s) => s.scores.length > 0);
+      }
+
+      return clean;
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(appState));
+      } catch (e) {
+        showToast("Kon gegevens niet opslaan in de browseropslag.", "warning");
+      }
+    }
+
+    function loadState() {
+      try {
+        const rawText = localStorage.getItem(STORAGE_KEY);
+        if (!rawText) {
+          appState = {
+            baseline: createEmptyBaseline(),
+            sessions: [],
+            hasWeek14PresetLoaded: false
+          };
+          return;
+        }
+        const parsed = JSON.parse(rawText);
+        appState = normalizeState(parsed);
+      } catch (e) {
+        appState = {
+          baseline: createEmptyBaseline(),
+          sessions: [],
+          hasWeek14PresetLoaded: false
+        };
+      }
+    }
+
+    function formatDutchAverage(pins, games) {
+      if (!games || games <= 0) return "0,0";
+      return (pins / games).toFixed(1).replace(".", ",");
+    }
+
+    function computeStats() {
+      const perLeague = {};
+      let totalGames = 0;
+      let totalPins = 0;
+      let totalHigh = 0;
+
+      LEAGUES.forEach((league) => {
+        const base = appState.baseline[league] || { games: 0, pins: 0, highGame: 0 };
+        let games = base.games;
+        let pins = base.pins;
+        let highGame = base.highGame || 0;
+
+        appState.sessions
+          .filter((s) => s.league === league)
+          .forEach((session) => {
+            session.scores.forEach((sc) => {
+              games += 1;
+              pins += sc;
+              if (sc > highGame) highGame = sc;
+            });
+          });
+
+        perLeague[league] = {
+          league,
+          games,
+          pins,
+          highGame: highGame > 0 ? highGame : null,
+          avgFormatted: formatDutchAverage(pins, games)
+        };
+
+        totalGames += games;
+        totalPins += pins;
+        if (highGame > totalHigh) totalHigh = highGame;
+      });
+
+      return {
+        perLeague,
+        overall: {
+          games: totalGames,
+          pins: totalPins,
+          highGame: totalHigh > 0 ? totalHigh : null,
+          avgFormatted: formatDutchAverage(totalPins, totalGames)
+        }
+      };
+    }
+
+    function renderStats() {
+      const stats = computeStats();
+
+      document.getElementById("overallAvg").textContent = stats.overall.avgFormatted;
+      document.getElementById("overallGames").textContent = stats.overall.games.toLocaleString("nl-NL");
+      document.getElementById("overallPins").textContent = stats.overall.pins.toLocaleString("nl-NL");
+      document.getElementById("overallHigh").textContent =
+        stats.overall.highGame !== null ? String(stats.overall.highGame) : "-";
+
+      const hasAnyBaseline = LEAGUES.some((l) => (appState.baseline[l]?.games || 0) > 0);
+      document.getElementById("totalBasisNote").textContent = hasAnyBaseline
+        ? "Berekend inclusief startbalans per competitie en alle ingevoerde speelweken."
+        : "Berekend op basis van alle ingevoerde speelsessies (en eventuele startbalans).";
+
+      const grid = document.getElementById("leagueCardsGrid");
+      grid.innerHTML = "";
+
+      const accentMap = {
+        Duo: "border-sky-500/35 text-sky-300",
+        BBC: "border-violet-500/35 text-violet-300",
+        LHL: "border-amber-500/35 text-amber-300",
+        Quattro: "border-emerald-500/35 text-emerald-300"
+      };
+
+      LEAGUES.forEach((league) => {
+        const item = stats.perLeague[league];
+        const card = document.createElement("div");
+        card.className = "bg-slatePanel border border-slateBorder rounded-2xl p-4 shadow-md flex flex-col justify-between gap-3";
+
+        const topRow = document.createElement("div");
+        topRow.className = "flex items-center justify-between gap-2";
+
+        const badge = document.createElement("span");
+        badge.className = `text-xs font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-slateDark border ${accentMap[league] || "border-slateBorder text-slate-200"}`;
+        badge.textContent = league;
+
+        const highEl = document.createElement("span");
+        highEl.className = "text-xs font-semibold text-slate-400 tabular-nums";
+        highEl.textContent = item.highGame !== null ? `Hoog: ${item.highGame}` : "Hoog: -";
+
+        topRow.appendChild(badge);
+        topRow.appendChild(highEl);
+
+        const avgRow = document.createElement("div");
+        avgRow.className = "flex items-baseline justify-between gap-2 pt-1";
+
+        const avgEl = document.createElement("div");
+        avgEl.className = "text-2xl font-extrabold text-slate-50 tabular-nums";
+        avgEl.textContent = item.avgFormatted;
+
+        const metaEl = document.createElement("div");
+        metaEl.className = "text-xs text-slate-400 text-right tabular-nums";
+        metaEl.textContent = `${item.games} games • ${item.pins.toLocaleString("nl-NL")} pins`;
+
+        avgRow.appendChild(avgEl);
+        avgRow.appendChild(metaEl);
+
+        card.appendChild(topRow);
+        card.appendChild(avgRow);
+        grid.appendChild(card);
+      });
+
+      renderBaselineSummary();
+    }
+
+    function renderBaselineSummary() {
+      const container = document.getElementById("baselineSummaryList");
+      container.innerHTML = "";
+
+      LEAGUES.forEach((league) => {
+        const b = appState.baseline[league] || { games: 0, pins: 0, highGame: 0 };
+        const row = document.createElement("div");
+        row.className = "flex items-center justify-between gap-2 bg-slateDark/70 border border-slateBorder rounded-xl px-3 py-2";
+
+        const left = document.createElement("span");
+        left.className = "font-bold text-slate-200";
+        left.textContent = league;
+
+        const right = document.createElement("span");
+        right.className = "text-slate-400 tabular-nums";
+        right.textContent = `${b.games} games • ${b.pins.toLocaleString("nl-NL")} pins`;
+
+        row.appendChild(left);
+        row.appendChild(right);
+        container.appendChild(row);
+      });
+    }
+
+    function renderIndividualInputs(values = []) {
+      const list = document.getElementById("gameInputsList");
+      list.innerHTML = "";
+
+      for (let i = 0; i < individualGameCount; i++) {
+        const box = document.createElement("div");
+        box.className = "flex flex-col gap-1";
+
+        const lbl = document.createElement("label");
+        lbl.htmlFor = `gameScore_${i}`;
+        lbl.className = "text-[11px] font-semibold text-slate-400";
+        lbl.textContent = `Game ${i + 1}`;
+
+        const inp = document.createElement("input");
+        inp.type = "number";
+        inp.min = "0";
+        inp.max = "300";
+        inp.id = `gameScore_${i}`;
+        inp.placeholder = "0-300";
+        inp.value = values[i] !== undefined && values[i] !== null ? String(values[i]) : "";
+        inp.className = "w-full bg-slateDark text-slate-50 border border-slateBorder rounded-xl px-2.5 py-2 text-sm font-semibold tabular-nums focus:outline-none focus:ring-2 focus:ring-skyAccent";
+
+        inp.addEventListener("input", updateLiveScorePreview);
+        box.appendChild(lbl);
+        box.appendChild(inp);
+        list.appendChild(box);
+      }
+
+      updateLiveScorePreview();
+    }
+
+    function parseScoresFromInputs() {
+      if (inputMode === "individual") {
+        const inputs = Array.from(document.querySelectorAll("#gameInputsList input"));
+        const scores = [];
+        for (let i = 0; i < inputs.length; i++) {
+          const rawVal = inputs[i].value.trim();
+          if (rawVal === "") continue;
+          const num = Number(rawVal);
+          if (!Number.isFinite(num) || !Number.isInteger(num) || num < 0 || num > 300) {
+            return { error: `Game ${i + 1} moet een heel getal zijn tussen 0 en 300.` };
+          }
+          scores.push(num);
+        }
+        return { scores };
+      } else {
+        const rawText = document.getElementById("quickScoresInput").value.trim();
+        if (!rawText) return { scores: [] };
+        const tokens = rawText.split(/[\s,;]+/).filter(Boolean);
+        const scores = [];
+        for (let i = 0; i < tokens.length; i++) {
+          const num = Number(tokens[i]);
+          if (!Number.isFinite(num) || !Number.isInteger(num) || num < 0 || num > 300) {
+            return { error: `Ongeldige score "${tokens[i]}". Gebruik alleen hele getallen van 0 t/m 300.` };
+          }
+          scores.push(num);
+        }
+        return { scores };
+      }
+    }
+
+    function updateLiveScorePreview() {
+      const parsed = parseScoresFromInputs();
+      const indPreview = document.getElementById("livePreviewText");
+      const quickPreview = document.getElementById("quickLivePreviewText");
+
+      if (parsed.error) {
+        if (indPreview) indPreview.textContent = parsed.error;
+        if (quickPreview) quickPreview.textContent = parsed.error;
+        return;
+      }
+
+      const count = parsed.scores.length;
+      const sum = parsed.scores.reduce((a, b) => a + b, 0);
+      const avg = count > 0 ? formatDutchAverage(sum, count) : "0,0";
+      const text = `${count} ${count === 1 ? "game" : "games"} • ${sum} pins • gem. ${avg}`;
+
+      if (indPreview) indPreview.textContent = text;
+      if (quickPreview) quickPreview.textContent = text;
+    }
+
+    function setInputMode(mode) {
+      inputMode = mode;
+      const indBtn = document.getElementById("modeIndividualBtn");
+      const quickBtn = document.getElementById("modeQuickBtn");
+      const indBox = document.getElementById("individualScoresContainer");
+      const quickBox = document.getElementById("quickScoresContainer");
+
+      if (mode === "individual") {
+        indBtn.className = "px-3 py-1.5 rounded-lg bg-skyAccent text-slate-950 transition";
+        quickBtn.className = "px-3 py-1.5 rounded-lg text-slate-300 hover:text-white transition";
+        indBox.classList.remove("hidden");
+        quickBox.classList.add("hidden");
+      } else {
+        quickBtn.className = "px-3 py-1.5 rounded-lg bg-skyAccent text-slate-950 transition";
+        indBtn.className = "px-3 py-1.5 rounded-lg text-slate-300 hover:text-white transition";
+        quickBox.classList.remove("hidden");
+        indBox.classList.add("hidden");
+      }
+
+      updateLiveScorePreview();
+    }
+
+    function suggestNextWeek() {
+      if (!appState.sessions.length) return 15;
+      const maxWeek = appState.sessions.reduce((max, s) => Math.max(max, Number(s.week) || 0), 0);
+      return Math.min(60, Math.max(1, maxWeek + 1));
+    }
+
+    function resetSessionForm() {
+      document.getElementById("editingSessionId").value = "";
+      document.getElementById("formTitle").textContent = "Nieuwe speelsessie toevoegen";
+      document.getElementById("submitSessionBtn").textContent = "Speelsessie opslaan";
+      document.getElementById("cancelEditBtn").classList.add("hidden");
+      document.getElementById("formErrorText").classList.add("hidden");
+
+      document.getElementById("weekInput").value = String(suggestNextWeek());
+      document.getElementById("noteInput").value = "";
+      document.getElementById("quickScoresInput").value = "";
+      individualGameCount = 3;
+      renderIndividualInputs(["", "", ""]);
+      setInputMode("individual");
+    }
+
+    function startEditingSession(sessionId) {
+      const session = appState.sessions.find((s) => s.id === sessionId);
+      if (!session) return;
+
+      document.getElementById("editingSessionId").value = session.id;
+      document.getElementById("formTitle").textContent = `Speelsessie bewerken (Week ${session.week} • ${session.league})`;
+      document.getElementById("submitSessionBtn").textContent = "Wijzigingen opslaan";
+      document.getElementById("cancelEditBtn").classList.remove("hidden");
+      document.getElementById("formErrorText").classList.add("hidden");
+
+      document.getElementById("weekInput").value = String(session.week);
+      document.getElementById("leagueSelect").value = session.league;
+      document.getElementById("noteInput").value = session.note || "";
+      document.getElementById("quickScoresInput").value = session.scores.join(", ");
+
+      individualGameCount = Math.max(3, session.scores.length);
+      renderIndividualInputs(session.scores);
+      setInputMode("individual");
+
+      document.getElementById("sessionForm").scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+
+    function deleteSession(sessionId) {
+      const session = appState.sessions.find((s) => s.id === sessionId);
+      if (!session) return;
+
+      openConfirmDialog(
+        "Speelsessie verwijderen?",
+        `Weet je zeker dat je Week ${session.week} (${session.league}, ${session.scores.length} games) wilt verwijderen?`,
+        () => {
+          appState.sessions = appState.sessions.filter((s) => s.id !== sessionId);
+          saveState();
+          renderStats();
+          renderSessions();
+          if (document.getElementById("editingSessionId").value === sessionId) {
+            resetSessionForm();
+          }
+          showToast("Speelsessie verwijderd.", "success");
+        }
+      );
+    }
+
+    function renderSessions() {
+      const listEl = document.getElementById("sessionsList");
+      const emptyEl = document.getElementById("emptySessionsState");
+      const subtitleEl = document.getElementById("sessionsCountSubtitle");
+
+      const filtered = appState.sessions.filter((s) => {
+        if (activeLeagueFilter === "ALL") return true;
+        return s.league === activeLeagueFilter;
+      });
+
+      const sorted = [...filtered].sort((a, b) => {
+        const sumA = a.scores.reduce((x, y) => x + y, 0);
+        const sumB = b.scores.reduce((x, y) => x + y, 0);
+        const avgA = a.scores.length ? sumA / a.scores.length : 0;
+        const avgB = b.scores.length ? sumB / b.scores.length : 0;
+
+        if (activeSortOrder === "week-asc") {
+          return a.week - b.week || LEAGUES.indexOf(a.league) - LEAGUES.indexOf(b.league);
+        }
+        if (activeSortOrder === "avg-desc") {
+          return avgB - avgA || b.week - a.week;
+        }
+        return b.week - a.week || LEAGUES.indexOf(a.league) - LEAGUES.indexOf(b.league);
+      });
+
+      subtitleEl.textContent = `${sorted.length} ${sorted.length === 1 ? "sessie" : "sessies"} weergegeven`;
+      listEl.innerHTML = "";
+
+      if (sorted.length === 0) {
+        emptyEl.classList.remove("hidden");
+        return;
+      }
+
+      emptyEl.classList.add("hidden");
+
+      sorted.forEach((session) => {
+        const gamesCount = session.scores.length;
+        const pinsSum = session.scores.reduce((acc, n) => acc + n, 0);
+        const avgStr = formatDutchAverage(pinsSum, gamesCount);
+        const highScore = Math.max(...session.scores);
+
+        const row = document.createElement("div");
+        row.className = "bg-slateDark/75 border border-slateBorder rounded-2xl p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3.5 hover:border-slate-500 transition";
+
+        const leftInfo = document.createElement("div");
+        leftInfo.className = "space-y-1.5 min-w-0";
+
+        const topBadges = document.createElement("div");
+        topBadges.className = "flex flex-wrap items-center gap-2";
+
+        const weekBadge = document.createElement("span");
+        weekBadge.className = "text-xs font-extrabold px-2.5 py-1 rounded-lg bg-slateSoft text-slate-100 border border-slateBorder";
+        weekBadge.textContent = `Week ${session.week}`;
+
+        const leagueBadge = document.createElement("span");
+        leagueBadge.className = "text-xs font-bold px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30";
+        leagueBadge.textContent = session.league;
+
+        const statsPill = document.createElement("span");
+        statsPill.className = "text-xs font-bold text-emerald-300 tabular-nums";
+        statsPill.textContent = `Gem. ${avgStr} • ${gamesCount} games • ${pinsSum} pins • Hoog ${highScore}`;
+
+        topBadges.appendChild(weekBadge);
+        topBadges.appendChild(leagueBadge);
+        topBadges.appendChild(statsPill);
+
+        const scoresLine = document.createElement("div");
+        scoresLine.className = "text-xs sm:text-sm text-slate-300 font-medium break-words";
+        scoresLine.textContent = `Scores: ${session.scores.join(", ")}`;
+
+        leftInfo.appendChild(topBadges);
+        leftInfo.appendChild(scoresLine);
+
+        if (session.note) {
+          const noteEl = document.createElement("div");
+          noteEl.className = "text-xs text-slate-400 italic";
+          noteEl.textContent = `Notitie: ${session.note}`;
+          leftInfo.appendChild(noteEl);
+        }
+
+        const actions = document.createElement("div");
+        actions.className = "flex items-center gap-2 self-end md:self-center shrink-0";
+
+        const editBtn = document.createElement("button");
+        editBtn.type = "button";
+        editBtn.className = "px-3 py-1.5 rounded-xl text-xs font-semibold bg-slateSoft text-slate-100 border border-slateBorder hover:border-skyAccent transition";
+        editBtn.textContent = "Bewerken";
+        editBtn.addEventListener("click", () => startEditingSession(session.id));
+
+        const delBtn = document.createElement("button");
+        delBtn.type = "button";
+        delBtn.className = "px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-500/15 text-red-300 border border-red-500/30 hover:bg-red-500/25 transition";
+        delBtn.textContent = "Verwijderen";
+        delBtn.addEventListener("click", () => deleteSession(session.id));
+
+        actions.appendChild(editBtn);
+        actions.appendChild(delBtn);
+
+        row.appendChild(leftInfo);
+        row.appendChild(actions);
+        listEl.appendChild(row);
+      });
+    }
+
+    // Formulier voor speelsessie opslaan / bijwerken
+    document.getElementById("sessionForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const errorEl = document.getElementById("formErrorText");
+      const weekNum = Number(document.getElementById("weekInput").value);
+      const league = document.getElementById("leagueSelect").value;
+      const note = document.getElementById("noteInput").value.trim().slice(0, 120);
+      const editingId = document.getElementById("editingSessionId").value.trim();
+
+      if (!Number.isFinite(weekNum) || !Number.isInteger(weekNum) || weekNum < 1 || weekNum > 60) {
+        errorEl.textContent = "Vul een geldige speelweek in (1 t/m 60).";
+        errorEl.classList.remove("hidden");
+        return;
+      }
+
+      if (!LEAGUES.includes(league)) {
+        errorEl.textContent = "Kies een geldige competitie (Duo, BBC, LHL of Quattro).";
+        errorEl.classList.remove("hidden");
+        return;
+      }
+
+      const parsed = parseScoresFromInputs();
+      if (parsed.error) {
+        errorEl.textContent = parsed.error;
+        errorEl.classList.remove("hidden");
+        return;
+      }
+
+      if (!parsed.scores || parsed.scores.length === 0) {
+        errorEl.textContent = "Vul minimaal één geldige gamescore in (0 t/m 300).";
+        errorEl.classList.remove("hidden");
+        return;
+      }
+
+      errorEl.classList.add("hidden");
+
+      if (editingId) {
+        const idx = appState.sessions.findIndex((s) => s.id === editingId);
+        if (idx !== -1) {
+          appState.sessions[idx] = {
+            ...appState.sessions[idx],
+            week: weekNum,
+            league,
+            scores: parsed.scores,
+            note
+          };
+          showToast(`Week ${weekNum} (${league}) bijgewerkt.`, "success");
+        }
+      } else {
+        appState.sessions.push({
+          id: generateId(),
+          week: weekNum,
+          league,
+          scores: parsed.scores,
+          note
+        });
+        showToast(`Speelsessie voor week ${weekNum} (${league}) opgeslagen.`, "success");
+      }
+
+      saveState();
+      renderStats();
+      renderSessions();
+      resetSessionForm();
+    });
+
+    document.getElementById("cancelEditBtn").addEventListener("click", resetSessionForm);
+    document.getElementById("modeIndividualBtn").addEventListener("click", () => setInputMode("individual"));
+    document.getElementById("modeQuickBtn").addEventListener("click", () => setInputMode("quick"));
+    document.getElementById("quickScoresInput").addEventListener("input", updateLiveScorePreview);
+
+    document.getElementById("addGameInputBtn").addEventListener("click", () => {
+      if (individualGameCount >= 12) return;
+      const currentVals = Array.from(document.querySelectorAll("#gameInputsList input")).map((i) => i.value);
+      individualGameCount += 1;
+      renderIndividualInputs(currentVals);
+    });
+
+    document.getElementById("removeGameInputBtn").addEventListener("click", () => {
+      if (individualGameCount <= 1) return;
+      const currentVals = Array.from(document.querySelectorAll("#gameInputsList input")).map((i) => i.value);
+      currentVals.pop();
+      individualGameCount -= 1;
+      renderIndividualInputs(currentVals);
+    });
+
+    // Filter- en sorteerlisteners
+    document.querySelectorAll("#filterButtonsGroup .filter-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeLeagueFilter = btn.getAttribute("data-filter") || "ALL";
+        document.querySelectorAll("#filterButtonsGroup .filter-btn").forEach((b) => {
+          const isActive = b.getAttribute("data-filter") === activeLeagueFilter;
+          b.className = isActive
+            ? "filter-btn px-3 py-1.5 rounded-lg bg-skyAccent text-slate-950 transition"
+            : "filter-btn px-3 py-1.5 rounded-lg text-slate-300 hover:text-white transition";
+        });
+        renderSessions();
+      });
+    });
+
+    document.getElementById("sortSelect").addEventListener("change", (e) => {
+      activeSortOrder = e.target.value;
+      renderSessions();
+    });
+
+    // Startstand t/m week 14 laden
+    document.getElementById("loadWeek14Btn").addEventListener("click", () => {
+      const applyPreset = () => {
+        const clonedBaseline = createEmptyBaseline();
+        LEAGUES.forEach((l) => {
+          clonedBaseline[l] = { ...WEEK_14_PRESET.baseline[l] };
+        });
+
+        const clonedSessions = WEEK_14_PRESET.sessions.map((s) => ({
+          ...s,
+          id: generateId(),
+          scores: [...s.scores]
+        }));
+
+        appState.baseline = clonedBaseline;
+        appState.sessions = clonedSessions;
+        appState.hasWeek14PresetLoaded = true;
+        saveState();
+        renderStats();
+        renderSessions();
+        resetSessionForm();
+        showToast("Startstand t/m week 14 geladen (73 games, 13.536 pins, gem. 185,4).", "success");
+      };
+
+      if (appState.sessions.length > 0 || LEAGUES.some((l) => (appState.baseline[l]?.games || 0) > 0)) {
+        openConfirmDialog(
+          "Startstand t/m week 14 laden?",
+          "Dit vervangt je huidige startbalans en speelsessies door de startstand t/m week 14.",
+          applyPreset
+        );
+      } else {
+        applyPreset();
+      }
+    });
+
+    // Startbalans modal
+    function openBaselineModal() {
+      const container = document.getElementById("baselineInputsContainer");
+      container.innerHTML = "";
+
+      LEAGUES.forEach((league) => {
+        const b = appState.baseline[league] || { games: 0, pins: 0, highGame: 0 };
+        const block = document.createElement("div");
+        block.className = "bg-slateDark/75 border border-slateBorder rounded-xl p-3.5 space-y-2.5";
+
+        const heading = document.createElement("div");
+        heading.className = "text-sm font-bold text-sky-300";
+        heading.textContent = league;
+
+        const fieldsGrid = document.createElement("div");
+        fieldsGrid.className = "grid grid-cols-3 gap-2.5";
+
+        fieldsGrid.innerHTML = `
+          <div>
+            <label for="baseGames_${league}" class="block text-[11px] text-slate-400 mb-1">Games</label>
+            <input id="baseGames_${league}" type="number" min="0" value="${b.games}" class="w-full bg-slatePanel text-slate-50 border border-slateBorder rounded-lg px-2.5 py-1.5 text-sm font-semibold tabular-nums" />
+          </div>
+          <div>
+            <label for="basePins_${league}" class="block text-[11px] text-slate-400 mb-1">Pins</label>
+            <input id="basePins_${league}" type="number" min="0" value="${b.pins}" class="w-full bg-slatePanel text-slate-50 border border-slateBorder rounded-lg px-2.5 py-1.5 text-sm font-semibold tabular-nums" />
+          </div>
+          <div>
+            <label for="baseHigh_${league}" class="block text-[11px] text-slate-400 mb-1">Hoogste game</label>
+            <input id="baseHigh_${league}" type="number" min="0" max="300" value="${b.highGame || 0}" class="w-full bg-slatePanel text-slate-50 border border-slateBorder rounded-lg px-2.5 py-1.5 text-sm font-semibold tabular-nums" />
+          </div>
+        `;
+
+        block.appendChild(heading);
+        block.appendChild(fieldsGrid);
+        container.appendChild(block);
+      });
+
+      document.getElementById("baselineModal").classList.remove("hidden");
+    }
+
+    function closeBaselineModal() {
+      document.getElementById("baselineModal").classList.add("hidden");
+    }
+
+    document.getElementById("editBaselineBtn").addEventListener("click", openBaselineModal);
+    document.getElementById("closeBaselineModalBtn").addEventListener("click", closeBaselineModal);
+    document.getElementById("cancelBaselineModalBtn").addEventListener("click", closeBaselineModal);
+
+    document.getElementById("baselineForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const updated = createEmptyBaseline();
+
+      for (const league of LEAGUES) {
+        const games = Math.max(0, Math.floor(Number(document.getElementById(`baseGames_${league}`).value) || 0));
+        const pins = Math.max(0, Math.floor(Number(document.getElementById(`basePins_${league}`).value) || 0));
+        const highRaw = Math.floor(Number(document.getElementById(`baseHigh_${league}`).value) || 0);
+        const highGame = Math.max(0, Math.min(300, highRaw));
+        updated[league] = { games, pins, highGame };
+      }
+
+      appState.baseline = updated;
+      saveState();
+      renderStats();
+      closeBaselineModal();
+      showToast("Startbalans opgeslagen.", "success");
+    });
+
+    document.getElementById("clearBaselineBtn").addEventListener("click", () => {
+      openConfirmDialog(
+        "Startbalans op 0 zetten?",
+        "Alle basis-games en basis-pins per competitie worden op 0 gezet. Je losse speelweken blijven behouden.",
+        () => {
+          appState.baseline = createEmptyBaseline();
+          saveState();
+          renderStats();
+          showToast("Startbalans op 0 gezet.", "success");
+        }
+      );
+    });
+
+    // Back-up / Herstel modal
+    function openBackupModal() {
+      document.getElementById("jsonBackupTextarea").value = JSON.stringify(appState, null, 2);
+      document.getElementById("importJsonFileInput").value = "";
+      document.getElementById("backupModal").classList.remove("hidden");
+    }
+
+    function closeBackupModal() {
+      document.getElementById("backupModal").classList.add("hidden");
+    }
+
+    document.getElementById("openBackupModalBtn").addEventListener("click", openBackupModal);
+    document.getElementById("closeBackupModalBtn").addEventListener("click", closeBackupModal);
+
+    document.getElementById("copyJsonBtn").addEventListener("click", () => {
+      const textarea = document.getElementById("jsonBackupTextarea");
+      textarea.select();
+      textarea.setSelectionRange(0, textarea.value.length);
+      try {
+        document.execCommand("copy");
+        showToast("JSON-back-up gekopieerd naar klembord.", "success");
+      } catch (e) {
+        showToast("Selecteer en kopieer de tekst handmatig uit het vak.", "warning");
+      }
+    });
+
+    document.getElementById("downloadJsonBtn").addEventListener("click", () => {
+      try {
+        const jsonStr = JSON.stringify(appState, null, 2);
+        const blob = new Blob([jsonStr], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `bowling-gemiddelde-backup-${new Date().toISOString().slice(0, 10)}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast("JSON-back-up gedownload.", "success");
+      } catch (e) {
+        showToast("Downloaden mislukt; gebruik 'Kopieer tekst'.", "error");
+      }
+    });
+
+    function applyImportedJsonString(rawJson) {
+      try {
+        const parsed = JSON.parse(rawJson);
+        const normalized = normalizeState(parsed);
+        appState = normalized;
+        saveState();
+        renderStats();
+        renderSessions();
+        resetSessionForm();
+        closeBackupModal();
+        showToast("Gegevens succesvol hersteld vanuit JSON.", "success");
+      } catch (err) {
+        showToast("Ongeldige JSON-data. Controleer of je geldige back-updata hebt geplakt of gekozen.", "error");
+      }
+    }
+
+    document.getElementById("importJsonTextBtn").addEventListener("click", () => {
+      const raw = document.getElementById("jsonBackupTextarea").value.trim();
+      if (!raw) {
+        showToast("Plak eerst JSON-gegevens in het tekstvak.", "warning");
+        return;
+      }
+      applyImportedJsonString(raw);
+    });
+
+    document.getElementById("importJsonFileInput").addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const content = typeof ev.target?.result === "string" ? ev.target.result : "";
+        document.getElementById("jsonBackupTextarea").value = content;
+        applyImportedJsonString(content);
+      };
+      reader.onerror = () => {
+        showToast("Kon het gekozen bestand niet lezen.", "error");
+      };
+      reader.readAsText(file, "utf-8");
+    });
+
     // =========================================================================
     // INLOG- EN UITLOGLOGICA (LOGIN GATE)
     // =========================================================================
