@@ -9,81 +9,92 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Bowling Gem." />
   <title>Bowling Gemiddelde Overzicht</title>
-  <!-- Dynamisch manifest met echte PNG-iconen (192x192 en 512x512) via blob-URL's (geen inline data:-URL) -->
+  <!-- Dynamisch manifest met 192x192 en 512x512 PNG-iconen en expliciet type="image/png" -->
   <script>
     (function setupPwaManifest() {
       const createdUrls = [];
 
+      // Genereert een echte 192x192 of 512x512 PNG vanuit een canvas en geeft een URL terug
+      // (zonder inline base64 data:-URL in het manifest; bij voorkeur een echte image/png URL)
       function createPngIconUrl(size) {
-        const canvas = document.createElement("canvas");
-        canvas.width = size;
-        canvas.height = size;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) return "";
+        try {
+          const canvas = document.createElement("canvas");
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) return "";
 
-        const radius = Math.round(size * 0.22);
-        const pad = Math.round(size * 0.05);
-        const innerRadius = Math.round(size * 0.18);
+          const radius = Math.round(size * 0.22);
+          const pad = Math.round(size * 0.05);
+          const innerRadius = Math.round(size * 0.18);
 
-        // Achtergrond
-        ctx.fillStyle = "#0f172a";
-        ctx.beginPath();
-        ctx.roundRect(0, 0, size, size, radius);
-        ctx.fill();
+          // Donkere achtergrond
+          ctx.fillStyle = "#0f172a";
+          ctx.beginPath();
+          ctx.roundRect(0, 0, size, size, radius);
+          ctx.fill();
 
-        // Paneel met rand
-        ctx.fillStyle = "#1e293b";
-        ctx.strokeStyle = "#38bdf8";
-        ctx.lineWidth = Math.max(4, Math.round(size * 0.024));
-        ctx.beginPath();
-        ctx.roundRect(pad, pad, size - pad * 2, size - pad * 2, innerRadius);
-        ctx.fill();
-        ctx.stroke();
+          // Kaartvlak met blauwe rand
+          ctx.fillStyle = "#1e293b";
+          ctx.strokeStyle = "#38bdf8";
+          ctx.lineWidth = Math.max(4, Math.round(size * 0.024));
+          ctx.beginPath();
+          ctx.roundRect(pad, pad, size - pad * 2, size - pad * 2, innerRadius);
+          ctx.fill();
+          ctx.stroke();
 
-        // Emoji tekenen op canvas en exporteren als echte PNG
-        ctx.fillStyle = "#f8fafc";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.font = `${Math.round(size * 0.48)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
-        ctx.fillText("🎳", size / 2, size * 0.54);
+          // Bowling-icoon op het canvas tekenen en exporteren als echte PNG
+          ctx.fillStyle = "#f8fafc";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.font = `${Math.round(size * 0.48)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+          ctx.fillText("🎳", size / 2, size * 0.54);
 
-        const dataUrl = canvas.toDataURL("image/png");
-        const base64Part = dataUrl.split(",")[1];
-        if (!base64Part) return "";
+          const pngDataUrl = canvas.toDataURL("image/png");
+          if (!pngDataUrl || !pngDataUrl.startsWith("data:image/png;base64,")) return "";
 
-        const binaryStr = atob(base64Part);
-        const bytes = new Uint8Array(binaryStr.length);
-        for (let i = 0; i < binaryStr.length; i++) {
-          bytes[i] = binaryStr.charCodeAt(i);
+          // Zet base64 om naar een echte PNG Blob voor lokale weergave
+          const base64Part = pngDataUrl.split(",")[1];
+          const binaryStr = atob(base64Part);
+          const bytes = new Uint8Array(binaryStr.length);
+          for (let i = 0; i < binaryStr.length; i++) {
+            bytes[i] = binaryStr.charCodeAt(i);
+          }
+
+          const pngBlob = new Blob([bytes], { type: "image/png" });
+          const blobUrl = URL.createObjectURL(pngBlob);
+          createdUrls.push(blobUrl);
+          return blobUrl;
+        } catch (err) {
+          return "";
         }
-
-        const pngBlob = new Blob([bytes], { type: "image/png" });
-        const blobUrl = URL.createObjectURL(pngBlob);
-        createdUrls.push(blobUrl);
-        return blobUrl;
       }
 
       try {
-        const icon192Url = createPngIconUrl(192);
-        const icon512Url = createPngIconUrl(512);
-        const icons = [];
+        const icon192LocalUrl = createPngIconUrl(192);
+        const icon512LocalUrl = createPngIconUrl(512);
 
-        if (icon192Url) {
-          icons.push({
-            src: icon192Url,
+        // Gebruik een relatieve/externe PNG-URL in het manifest zodat externe parsers geen
+        // inline base64 data:-URL of ontoegankelijke blob:-URL tegenkomen.
+        // Plaats eventueel 'icon-192.png' en 'icon-512.png' naast het HTML-bestand op de host.
+        const baseHref = window.location.href.replace(/[^/]*$/, "");
+        const icon192ManifestSrc = new URL("icon-192.png", baseHref).href;
+        const icon512ManifestSrc = new URL("icon-512.png", baseHref).href;
+
+        const icons = [
+          {
+            src: icon192ManifestSrc,
             sizes: "192x192",
             type: "image/png",
             purpose: "any"
-          });
-        }
-        if (icon512Url) {
-          icons.push({
-            src: icon512Url,
+          },
+          {
+            src: icon512ManifestSrc,
             sizes: "512x512",
             type: "image/png",
             purpose: "any maskable"
-          });
-        }
+          }
+        ];
 
         const manifestData = {
           name: "Bowling Gemiddelde Overzicht",
@@ -110,17 +121,35 @@
           manifestLink.rel = "manifest";
           document.head.appendChild(manifestLink);
         }
+        manifestLink.setAttribute("type", "application/manifest+json");
         manifestLink.href = manifestUrl;
 
+        // Koppel een echte image/png apple-touch-icon (192x192)
         let appleTouchIcon = document.querySelector('link[rel="apple-touch-icon"]');
         if (!appleTouchIcon) {
           appleTouchIcon = document.createElement("link");
           appleTouchIcon.rel = "apple-touch-icon";
           document.head.appendChild(appleTouchIcon);
         }
-        if (icon192Url) {
-          appleTouchIcon.href = icon192Url;
-        }
+        appleTouchIcon.setAttribute("type", "image/png");
+        appleTouchIcon.setAttribute("sizes", "192x192");
+        appleTouchIcon.href = icon192LocalUrl || icon192ManifestSrc;
+
+        // Koppel ook expliciete image/png icon-links met sizes="192x192" en sizes="512x512"
+        const ensurePngIconLink = (sizes, href) => {
+          let link = document.querySelector(`link[rel="icon"][sizes="${sizes}"]`);
+          if (!link) {
+            link = document.createElement("link");
+            link.rel = "icon";
+            link.setAttribute("sizes", sizes);
+            document.head.appendChild(link);
+          }
+          link.setAttribute("type", "image/png");
+          link.href = href;
+        };
+
+        ensurePngIconLink("192x192", icon192LocalUrl || icon192ManifestSrc);
+        ensurePngIconLink("512x512", icon512LocalUrl || icon512ManifestSrc);
 
         window.addEventListener("beforeunload", () => {
           createdUrls.forEach((url) => {
