@@ -9,12 +9,81 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Bowling Gem." />
   <title>Bowling Gemiddelde Overzicht</title>
-  <!-- Dynamisch manifest en app-icoon instellen zodat PWABuilder en browsers een compleet Web App Manifest vinden -->
+  <!-- Dynamisch manifest met echte PNG-iconen (192x192 en 512x512) via blob-URL's (geen inline data:-URL) -->
   <script>
     (function setupPwaManifest() {
+      const createdUrls = [];
+
+      function createPngIconUrl(size) {
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return "";
+
+        const radius = Math.round(size * 0.22);
+        const pad = Math.round(size * 0.05);
+        const innerRadius = Math.round(size * 0.18);
+
+        // Achtergrond
+        ctx.fillStyle = "#0f172a";
+        ctx.beginPath();
+        ctx.roundRect(0, 0, size, size, radius);
+        ctx.fill();
+
+        // Paneel met rand
+        ctx.fillStyle = "#1e293b";
+        ctx.strokeStyle = "#38bdf8";
+        ctx.lineWidth = Math.max(4, Math.round(size * 0.024));
+        ctx.beginPath();
+        ctx.roundRect(pad, pad, size - pad * 2, size - pad * 2, innerRadius);
+        ctx.fill();
+        ctx.stroke();
+
+        // Emoji tekenen op canvas en exporteren als echte PNG
+        ctx.fillStyle = "#f8fafc";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = `${Math.round(size * 0.48)}px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif`;
+        ctx.fillText("🎳", size / 2, size * 0.54);
+
+        const dataUrl = canvas.toDataURL("image/png");
+        const base64Part = dataUrl.split(",")[1];
+        if (!base64Part) return "";
+
+        const binaryStr = atob(base64Part);
+        const bytes = new Uint8Array(binaryStr.length);
+        for (let i = 0; i < binaryStr.length; i++) {
+          bytes[i] = binaryStr.charCodeAt(i);
+        }
+
+        const pngBlob = new Blob([bytes], { type: "image/png" });
+        const blobUrl = URL.createObjectURL(pngBlob);
+        createdUrls.push(blobUrl);
+        return blobUrl;
+      }
+
       try {
-        const iconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#0f172a"/><rect x="24" y="24" width="464" height="464" rx="92" fill="#1e293b" stroke="#38bdf8" stroke-width="12"/><text x="50%" y="56%" dominant-baseline="middle" text-anchor="middle" font-size="250">🎳</text></svg>`;
-        const iconDataUrl = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(iconSvg);
+        const icon192Url = createPngIconUrl(192);
+        const icon512Url = createPngIconUrl(512);
+        const icons = [];
+
+        if (icon192Url) {
+          icons.push({
+            src: icon192Url,
+            sizes: "192x192",
+            type: "image/png",
+            purpose: "any"
+          });
+        }
+        if (icon512Url) {
+          icons.push({
+            src: icon512Url,
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "any maskable"
+          });
+        }
 
         const manifestData = {
           name: "Bowling Gemiddelde Overzicht",
@@ -26,23 +95,14 @@
           orientation: "portrait-primary",
           background_color: "#0f172a",
           theme_color: "#0f172a",
-          icons: [
-            {
-              src: iconDataUrl,
-              sizes: "192x192",
-              type: "image/svg+xml",
-              purpose: "any"
-            },
-            {
-              src: iconDataUrl,
-              sizes: "512x512",
-              type: "image/svg+xml",
-              purpose: "any maskable"
-            }
-          ]
+          icons
         };
 
-        const manifestHref = "data:application/manifest+json;charset=utf-8," + encodeURIComponent(JSON.stringify(manifestData));
+        const manifestBlob = new Blob([JSON.stringify(manifestData)], {
+          type: "application/manifest+json"
+        });
+        const manifestUrl = URL.createObjectURL(manifestBlob);
+        createdUrls.push(manifestUrl);
 
         let manifestLink = document.querySelector('link[rel="manifest"]');
         if (!manifestLink) {
@@ -50,7 +110,7 @@
           manifestLink.rel = "manifest";
           document.head.appendChild(manifestLink);
         }
-        manifestLink.href = manifestHref;
+        manifestLink.href = manifestUrl;
 
         let appleTouchIcon = document.querySelector('link[rel="apple-touch-icon"]');
         if (!appleTouchIcon) {
@@ -58,7 +118,19 @@
           appleTouchIcon.rel = "apple-touch-icon";
           document.head.appendChild(appleTouchIcon);
         }
-        appleTouchIcon.href = iconDataUrl;
+        if (icon192Url) {
+          appleTouchIcon.href = icon192Url;
+        }
+
+        window.addEventListener("beforeunload", () => {
+          createdUrls.forEach((url) => {
+            try {
+              URL.revokeObjectURL(url);
+            } catch (e) {
+              // Negeer
+            }
+          });
+        });
       } catch (err) {
         // Negeer fouten in beperkte omgevingen
       }
