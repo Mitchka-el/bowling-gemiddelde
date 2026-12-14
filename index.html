@@ -58,8 +58,67 @@
 </head>
 <body class="min-h-screen antialiased selection:bg-sky-400 selection:text-slate-950">
 
-  <div class="max-w-6xl mx-auto space-y-6">
-    <!-- Hoofdkop met snelle acties -->
+  <!-- INLOGSCHERM (LOGIN GATE VOOR MICHAEL) -->
+  <main id="loginScreen" class="min-h-[calc(100vh-3rem)] flex flex-col items-center justify-center px-2 py-6">
+    <div class="w-full max-w-md bg-slatePanel border border-slateBorder rounded-2xl p-6 sm:p-8 shadow-2xl animate-pop">
+      <div class="text-center space-y-2">
+        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-sky-500/15 border border-sky-500/30 text-3xl mx-auto">
+          🎳
+        </div>
+        <h1 class="text-2xl font-extrabold tracking-tight text-slate-50">
+          Bowling Gemiddelde Overzicht
+        </h1>
+        <p class="text-sm text-slate-400">
+          Log in met je gebruikersnaam om jouw scores en gemiddeldes te bekijken.
+        </p>
+      </div>
+
+      <form id="loginForm" class="mt-6 space-y-4" novalidate>
+        <div>
+          <label for="usernameInput" class="block text-sm font-semibold text-slate-300 mb-1.5">
+            Gebruikersnaam
+          </label>
+          <input
+            id="usernameInput"
+            type="text"
+            autocomplete="username"
+            placeholder="Voer je gebruikersnaam in..."
+            required
+            class="w-full bg-slateDark text-slate-50 border border-slateBorder rounded-xl px-4 py-3 font-semibold focus:outline-none focus:ring-2 focus:ring-skyAccent transition"
+          />
+        </div>
+
+        <label class="flex items-center gap-2.5 cursor-pointer select-none text-sm text-slate-300">
+          <input
+            id="rememberMeCheckbox"
+            type="checkbox"
+            checked
+            class="w-4 h-4 rounded border-slateBorder bg-slateDark text-skyAccent focus:ring-skyAccent"
+          />
+          <span>Ingelogd blijven op dit apparaat</span>
+        </label>
+
+        <p id="loginErrorText" class="hidden text-xs sm:text-sm font-semibold text-red-400 bg-red-500/10 border border-red-500/30 rounded-xl px-3.5 py-2.5">
+          Onbekende gebruikersnaam. Voer een geldige gebruikersnaam in.
+        </p>
+
+        <button
+          type="submit"
+          class="w-full py-3 rounded-xl font-bold text-slate-950 bg-skyAccent hover:bg-sky-300 active:scale-95 transition shadow-lg shadow-sky-500/20"
+        >
+          Inloggen
+        </button>
+      </form>
+    </div>
+
+    <p class="mt-4 max-w-md text-center text-[11px] leading-relaxed text-slate-400 px-2">
+      Toelichting: omdat dit een los HTML-bestand zonder backend-server is, beschermt dit inlogscherm de weergave op gedeelde apparaten of links tegen onbedoeld meekijken, maar vormt het geen cryptografische serverbeveiliging.
+    </p>
+  </main>
+
+  <!-- HOOFDAPP (ALLEEN ZICHTBAAR NA INLOGGEN) -->
+  <div id="appContainer" class="hidden max-w-6xl mx-auto space-y-6">
+    <!-- Hoofdkop met snelle acties en inlogstatus -->
     <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4 pb-5 border-b border-slateBorder">
       <div>
         <div class="flex items-center gap-2.5">
@@ -73,7 +132,7 @@
         </p>
       </div>
 
-      <!-- Data & Startstand knoppen -->
+      <!-- Data, Startstand & Inlogstatus knoppen -->
       <div class="flex flex-wrap items-center gap-2">
         <button
           id="loadWeek14Btn"
@@ -89,6 +148,21 @@
         >
           💾 Back-up / Herstel
         </button>
+
+        <!-- Gebruikersbadge & Uitloggen -->
+        <div class="flex items-center gap-2 pl-2 sm:border-l sm:border-slateBorder">
+          <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-500/30 text-xs font-bold text-sky-300">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            Ingelogd als <span id="loggedInUserLabel">Michael</span>
+          </span>
+          <button
+            id="logoutBtn"
+            type="button"
+            class="px-3 py-2 rounded-xl font-semibold text-xs sm:text-sm bg-red-500/15 text-red-300 border border-red-500/30 hover:bg-red-500/25 active:scale-95 transition"
+          >
+            Uitloggen
+          </button>
+        </div>
       </div>
     </header>
 
@@ -487,931 +561,79 @@
     // =========================================================================
     // CONSTANTEN EN COMPETITIE-CONFIGURATIE
     // =========================================================================
+    const ALLOWED_USER_LOWER = "michael";
+    const DISPLAY_USERNAME = "Michael";
+    const AUTH_STORAGE_KEY = "bowling_gemiddelde_auth_v1";
+
     const LEAGUES = ["Duo", "BBC", "LHL", "Quattro"];
     const STORAGE_KEY = "bowling_gemiddelde_overzicht_v1";
-
-    // Herkenbare kleuren en stijlen per competitie
-    const LEAGUE_STYLES = {
-      Duo: {
-        badge: "bg-sky-500/15 text-sky-300 border-sky-500/35",
-        accentText: "text-sky-400",
-        borderHover: "hover:border-sky-500/50",
-        dot: "bg-sky-400"
-      },
-      BBC: {
-        badge: "bg-amber-500/15 text-amber-300 border-amber-500/35",
-        accentText: "text-amber-400",
-        borderHover: "hover:border-amber-500/50",
-        dot: "bg-amber-400"
-      },
-      LHL: {
-        badge: "bg-emerald-500/15 text-emerald-300 border-emerald-500/35",
-        accentText: "text-emerald-400",
-        borderHover: "hover:border-emerald-500/50",
-        dot: "bg-emerald-400"
-      },
-      Quattro: {
-        badge: "bg-purple-500/15 text-purple-300 border-purple-500/35",
-        accentText: "text-purple-400",
-        borderHover: "hover:border-purple-500/50",
-        dot: "bg-purple-400"
-      }
-    };
-
-    // Vooringevulde startdata uit 'herberekening bowlinoverzicht':
-    // Totaal t/m week 14: Duo (41g / 7460p), BBC (15g / 2908p), LHL (8g / 1479p), Quattro (9g / 1689p) = 73 games / 13.536 pins (185,4)
-    // Week 14 losse games: Duo (151, 165, 172 = 3g / 488p) en Quattro (208, 174, 168 = 3g / 550p)
-    // Basistotalen t/m week 13 zijn dus het verschil zodat week 13 + week 14 exact op bovenstaande totalen uitkomt!
-    const PRESET_WEEK14_DATA = {
-      baseline: {
-        Duo: { games: 38, pins: 6972, highGame: 0 },     // 38 + 3 (wk 14) = 41 games | 6972 + 488 = 7460 pins
-        BBC: { games: 15, pins: 2908, highGame: 0 },     // 15 games | 2908 pins
-        LHL: { games: 8, pins: 1479, highGame: 0 },      // 8 games | 1479 pins
-        Quattro: { games: 6, pins: 1139, highGame: 0 }   // 6 + 3 (wk 14) = 9 games | 1139 + 550 = 1689 pins
-      },
-      sessions: [
-        {
-          id: "preset-wk14-duo",
-          week: 14,
-          league: "Duo",
-          scores: [151, 165, 172],
-          note: "Speelweek 14 (startstand)"
-        },
-        {
-          id: "preset-wk14-quattro",
-          week: 14,
-          league: "Quattro",
-          scores: [208, 174, 168],
-          note: "Speelweek 14 (startstand)"
-        }
-      ]
-    };
-
+// ... existing code ... -->
     // =========================================================================
-    // APPLICATIESTATUS
+    // INLOG- EN UITLOGLOGICA (LOGIN GATE)
     // =========================================================================
-    let state = {
-      baseline: {
-        Duo: { games: 0, pins: 0, highGame: 0 },
-        BBC: { games: 0, pins: 0, highGame: 0 },
-        LHL: { games: 0, pins: 0, highGame: 0 },
-        Quattro: { games: 0, pins: 0, highGame: 0 }
-      },
-      sessions: [],
-      filterLeague: "ALL",
-      sortBy: "week-desc",
-      inputMode: "individual" // 'individual' of 'quick'
-    };
-
-    let confirmCallback = null;
-
-    // =========================================================================
-    // HULPFUNCTIES VOOR GETALLEN, GEMIDDELDEN EN OPSLAG
-    // =========================================================================
-    function generateId() {
-      if (typeof crypto !== "undefined" && crypto.randomUUID) {
-        return crypto.randomUUID();
-      }
-      return "sess-" + Date.now() + "-" + Math.random().toString(36).substring(2, 8);
-    }
-
-    // Formatteer gemiddelde op 1 decimaal met komma (bijv. 185,4)
-    function formatAverage(pins, games) {
-      if (!games || games <= 0) return "0,0";
-      const avg = pins / games;
-      return avg.toFixed(1).replace(".", ",");
-    }
-
-    // Formatteer gehele getallen met punt als duizendtalsscheider (bijv. 13.536)
-    function formatInt(num) {
-      return Number(num || 0).toLocaleString("nl-NL");
-    }
-
-    function saveState() {
+    function checkAuthState() {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify({
-          baseline: state.baseline,
-          sessions: state.sessions
-        }));
+        const localUser = localStorage.getItem(AUTH_STORAGE_KEY);
+        const sessionUser = sessionStorage.getItem(AUTH_STORAGE_KEY);
+        return localUser === DISPLAY_USERNAME || sessionUser === DISPLAY_USERNAME;
       } catch (e) {
+        return false;
+      }
+    }
+
+    function showLoginScreen() {
+      document.getElementById("loginScreen").classList.remove("hidden");
+      document.getElementById("appContainer").classList.add("hidden");
+      const input = document.getElementById("usernameInput");
+      input.value = "";
+      document.getElementById("loginErrorText").classList.add("hidden");
+      setTimeout(() => input.focus(), 50);
+    }
+
+    function showMainApp() {
+      document.getElementById("loginScreen").classList.add("hidden");
+      document.getElementById("appContainer").classList.remove("hidden");
+      document.getElementById("loggedInUserLabel").textContent = DISPLAY_USERNAME;
+    }
+
+    document.getElementById("loginForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const inputEl = document.getElementById("usernameInput");
+      const errorEl = document.getElementById("loginErrorText");
+      const rememberMe = document.getElementById("rememberMeCheckbox").checked;
+
+      const entered = inputEl.value.trim().toLowerCase();
+      if (entered !== ALLOWED_USER_LOWER) {
+        errorEl.textContent = "Onbekende gebruikersnaam. Voer een geldige gebruikersnaam in.";
+        errorEl.classList.remove("hidden");
+        inputEl.focus();
+        return;
+      }
+
+      errorEl.classList.add("hidden");
+      try {
+        if (rememberMe) {
+          localStorage.setItem(AUTH_STORAGE_KEY, DISPLAY_USERNAME);
+          sessionStorage.removeItem(AUTH_STORAGE_KEY);
+        } else {
+          sessionStorage.setItem(AUTH_STORAGE_KEY, DISPLAY_USERNAME);
+          localStorage.removeItem(AUTH_STORAGE_KEY);
+        }
+      } catch (err) {
         // Negeer opslagfouten in privémodus
       }
-    }
 
-    function loadState() {
+      showMainApp();
+    });
+
+    document.getElementById("logoutBtn").addEventListener("click", () => {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (!raw) return;
-        const parsed = JSON.parse(raw);
-
-        if (parsed.baseline && typeof parsed.baseline === "object") {
-          LEAGUES.forEach((lg) => {
-            const b = parsed.baseline[lg];
-            if (b) {
-              state.baseline[lg] = {
-                games: Math.max(0, parseInt(b.games, 10) || 0),
-                pins: Math.max(0, parseInt(b.pins, 10) || 0),
-                highGame: Math.max(0, Math.min(300, parseInt(b.highGame, 10) || 0))
-              };
-            }
-          });
-        }
-
-        if (Array.isArray(parsed.sessions)) {
-          state.sessions = parsed.sessions
-            .filter((s) => s && LEAGUES.includes(s.league) && Array.isArray(s.scores) && s.scores.length > 0)
-            .map((s) => ({
-              id: s.id || generateId(),
-              week: Math.max(1, parseInt(s.week, 10) || 1),
-              league: s.league,
-              scores: s.scores.map((sc) => Math.max(0, Math.min(300, parseInt(sc, 10) || 0))),
-              note: typeof s.note === "string" ? s.note.trim() : ""
-            }));
-        }
-      } catch (e) {
-        // Gebruik lege standaardstatus bij corrupte JSON
-      }
-    }
-
-    function showToast(message, type = "success") {
-      const toast = document.getElementById("toastBanner");
-      toast.textContent = message;
-      toast.classList.remove("hidden", "bg-emerald-500/15", "border-emerald-500/40", "text-emerald-200", "bg-amber-500/15", "border-amber-500/40", "text-amber-200");
-
-      if (type === "warning") {
-        toast.classList.add("bg-amber-500/15", "border-amber-500/40", "text-amber-200");
-      } else {
-        toast.classList.add("bg-emerald-500/15", "border-emerald-500/40", "text-emerald-200");
-      }
-
-      clearTimeout(window._toastTimer);
-      window._toastTimer = setTimeout(() => {
-        toast.classList.add("hidden");
-      }, 4000);
-    }
-
-    function openConfirmDialog(title, message, onConfirm) {
-      document.getElementById("confirmDialogTitle").textContent = title;
-      document.getElementById("confirmDialogMessage").textContent = message;
-      confirmCallback = onConfirm;
-      document.getElementById("confirmDialogModal").classList.remove("hidden");
-    }
-
-    function closeConfirmDialog() {
-      document.getElementById("confirmDialogModal").classList.add("hidden");
-      confirmCallback = null;
-    }
-
-    // =========================================================================
-    // STATISTIEKEN BEREKENEN & WEERGEVEN
-    // =========================================================================
-    function calculateStats() {
-      const perLeague = {};
-      let totalGames = 0;
-      let totalPins = 0;
-      let overallHigh = 0;
-
-      LEAGUES.forEach((lg) => {
-        const base = state.baseline[lg] || { games: 0, pins: 0, highGame: 0 };
-        perLeague[lg] = {
-          games: base.games,
-          pins: base.pins,
-          highGame: base.highGame,
-          sessionCount: 0
-        };
-      });
-
-      state.sessions.forEach((sess) => {
-        const lgStats = perLeague[sess.league];
-        if (!lgStats) return;
-        lgStats.sessionCount += 1;
-        sess.scores.forEach((score) => {
-          lgStats.games += 1;
-          lgStats.pins += score;
-          if (score > lgStats.highGame) {
-            lgStats.highGame = score;
-          }
-        });
-      });
-
-      LEAGUES.forEach((lg) => {
-        totalGames += perLeague[lg].games;
-        totalPins += perLeague[lg].pins;
-        if (perLeague[lg].highGame > overallHigh) {
-          overallHigh = perLeague[lg].highGame;
-        }
-      });
-
-      return {
-        overall: {
-          games: totalGames,
-          pins: totalPins,
-          highGame: overallHigh
-        },
-        perLeague
-      };
-    }
-
-    function renderStats() {
-      const stats = calculateStats();
-
-      // Algemeen totaal bijwerken
-      document.getElementById("overallAvg").textContent = formatAverage(stats.overall.pins, stats.overall.games);
-      document.getElementById("overallGames").textContent = formatInt(stats.overall.games);
-      document.getElementById("overallPins").textContent = formatInt(stats.overall.pins);
-      document.getElementById("overallHigh").textContent = stats.overall.highGame > 0 ? stats.overall.highGame : "-";
-
-      // 4 Tegels per competitie tekenen
-      const grid = document.getElementById("leagueCardsGrid");
-      grid.innerHTML = "";
-
-      LEAGUES.forEach((lg) => {
-        const data = stats.perLeague[lg];
-        const style = LEAGUE_STYLES[lg];
-        const avgStr = formatAverage(data.pins, data.games);
-
-        const card = document.createElement("article");
-        card.className = `bg-slatePanel border border-slateBorder ${style.borderHover} rounded-2xl p-4 sm:p-5 shadow-md transition flex flex-col justify-between gap-3`;
-
-        card.innerHTML = `
-          <div class="flex items-center justify-between gap-2">
-            <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${style.badge}">
-              <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>
-              ${lg}
-            </span>
-            <span class="text-xs text-slate-400 font-medium">${data.sessionCount} ${data.sessionCount === 1 ? "sessie" : "sessies"}</span>
-          </div>
-
-          <div class="flex items-baseline justify-between pt-1">
-            <div>
-              <div class="text-xs text-slate-400">Gemiddelde</div>
-              <div class="text-2xl sm:text-3xl font-extrabold ${style.accentText} tabular-nums">${avgStr}</div>
-            </div>
-            <div class="text-right">
-              <div class="text-xs text-slate-400">Hoogste</div>
-              <div class="text-base font-bold text-slate-100 tabular-nums">${data.highGame > 0 ? data.highGame : "-"}</div>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-2 gap-2 pt-2.5 border-t border-slateBorder/80 text-xs">
-            <div>
-              <span class="text-slate-400">Games:</span>
-              <strong class="text-slate-100 font-bold ml-1 tabular-nums">${formatInt(data.games)}</strong>
-            </div>
-            <div class="text-right">
-              <span class="text-slate-400">Pins:</span>
-              <strong class="text-slate-100 font-bold ml-1 tabular-nums">${formatInt(data.pins)}</strong>
-            </div>
-          </div>
-        `;
-
-        grid.appendChild(card);
-      });
-
-      // Zijpaneel startbalans bijwerken
-      renderBaselineSummary();
-    }
-
-    function renderBaselineSummary() {
-      const container = document.getElementById("baselineSummaryList");
-      container.innerHTML = "";
-
-      LEAGUES.forEach((lg) => {
-        const base = state.baseline[lg];
-        const style = LEAGUE_STYLES[lg];
-        const row = document.createElement("div");
-        row.className = "flex items-center justify-between bg-slateDark/70 border border-slateBorder rounded-xl px-3 py-2";
-        row.innerHTML = `
-          <div class="flex items-center gap-2">
-            <span class="w-2 h-2 rounded-full ${style.dot}"></span>
-            <span class="font-bold text-slate-200">${lg}</span>
-          </div>
-          <div class="text-slate-300 tabular-nums">
-            <span class="font-semibold text-slate-100">${base.games}</span> games •
-            <span class="font-semibold text-slate-100">${formatInt(base.pins)}</span> pins
-            <span class="text-slate-400 ml-1">(${formatAverage(base.pins, base.games)})</span>
-          </div>
-        `;
-        container.appendChild(row);
-      });
-    }
-
-    // =========================================================================
-    // INVOERFORMULIER LOGICA (LOSSE VAKJES & SNEL INVOEREN)
-    // =========================================================================
-    function createGameInputBoxes(values = ["", "", ""]) {
-      const list = document.getElementById("gameInputsList");
-      list.innerHTML = "";
-
-      values.forEach((val, idx) => {
-        const wrap = document.createElement("div");
-        wrap.className = "flex flex-col gap-1";
-
-        const lbl = document.createElement("label");
-        lbl.className = "text-[11px] font-semibold text-slate-400";
-        lbl.textContent = `Game ${idx + 1}`;
-
-        const inp = document.createElement("input");
-        inp.type = "number";
-        inp.min = "0";
-        inp.max = "300";
-        inp.placeholder = "0-300";
-        inp.value = val !== "" && val !== null && val !== undefined ? val : "";
-        inp.className = "game-score-input w-full bg-slateDark text-slate-50 border border-slateBorder rounded-xl px-2.5 py-2 text-center font-bold text-sm focus:outline-none focus:ring-2 focus:ring-skyAccent";
-
-        inp.addEventListener("input", updateLiveScorePreview);
-
-        wrap.appendChild(lbl);
-        wrap.appendChild(inp);
-        list.appendChild(wrap);
-      });
-
-      updateLiveScorePreview();
-    }
-
-    function getIndividualScoresFromInputs() {
-      const inputs = Array.from(document.querySelectorAll(".game-score-input"));
-      const rawValues = inputs.map((el) => el.value.trim()).filter((v) => v !== "");
-      return rawValues;
-    }
-
-    function parseQuickScoresString(str) {
-      if (!str || !str.trim()) return [];
-      return str
-        .split(/[\s,;]+/)
-        .map((s) => s.trim())
-        .filter((s) => s !== "");
-    }
-
-    function validateAndParseScores(rawTokens) {
-      if (rawTokens.length === 0) {
-        return { error: "Vul minimaal één geldige game-score in (tussen 0 en 300)." };
-      }
-
-      const parsed = [];
-      for (let i = 0; i < rawTokens.length; i++) {
-        const token = rawTokens[i];
-        if (!/^\d+$/.test(token)) {
-          return { error: `Ongeldige score "${token}". Gebruik alleen gehele getallen van 0 t/m 300.` };
-        }
-        const num = parseInt(token, 10);
-        if (num < 0 || num > 300) {
-          return { error: `Score ${num} is ongeldig. Een bowlinggame ligt tussen 0 en 300.` };
-        }
-        parsed.push(num);
-      }
-
-      return { scores: parsed };
-    }
-
-    function updateLiveScorePreview() {
-      // Voorbeeld voor losse vakjes
-      const rawInd = getIndividualScoresFromInputs();
-      const validInd = rawInd
-        .filter((v) => /^\d+$/.test(v))
-        .map((v) => parseInt(v, 10))
-        .filter((n) => n >= 0 && n <= 300);
-
-      const sumInd = validInd.reduce((a, b) => a + b, 0);
-      document.getElementById("livePreviewText").textContent =
-        `${validInd.length} ${validInd.length === 1 ? "game" : "games"} • ${sumInd} pins • gem. ${formatAverage(sumInd, validInd.length)}`;
-
-      // Voorbeeld voor snel invoeren
-      const rawQuick = parseQuickScoresString(document.getElementById("quickScoresInput").value);
-      const validQuick = rawQuick
-        .filter((v) => /^\d+$/.test(v))
-        .map((v) => parseInt(v, 10))
-        .filter((n) => n >= 0 && n <= 300);
-
-      const sumQuick = validQuick.reduce((a, b) => a + b, 0);
-      document.getElementById("quickLivePreviewText").textContent =
-        `${validQuick.length} ${validQuick.length === 1 ? "game" : "games"} (${sumQuick} pins, gem. ${formatAverage(sumQuick, validQuick.length)})`;
-    }
-
-    function switchInputMode(mode) {
-      state.inputMode = mode;
-      const indBtn = document.getElementById("modeIndividualBtn");
-      const quickBtn = document.getElementById("modeQuickBtn");
-      const indBox = document.getElementById("individualScoresContainer");
-      const quickBox = document.getElementById("quickScoresContainer");
-
-      if (mode === "individual") {
-        indBtn.className = "px-3 py-1.5 rounded-lg bg-skyAccent text-slate-950 transition";
-        quickBtn.className = "px-3 py-1.5 rounded-lg text-slate-300 hover:text-white transition";
-        indBox.classList.remove("hidden");
-        quickBox.classList.add("hidden");
-      } else {
-        quickBtn.className = "px-3 py-1.5 rounded-lg bg-skyAccent text-slate-950 transition";
-        indBtn.className = "px-3 py-1.5 rounded-lg text-slate-300 hover:text-white transition";
-        quickBox.classList.remove("hidden");
-        indBox.classList.add("hidden");
-      }
-      updateLiveScorePreview();
-    }
-
-    function resetSessionForm() {
-      document.getElementById("editingSessionId").value = "";
-      document.getElementById("formTitle").textContent = "Nieuwe speelsessie toevoegen";
-      document.getElementById("submitSessionBtn").textContent = "Speelsessie opslaan";
-      document.getElementById("cancelEditBtn").classList.add("hidden");
-      document.getElementById("formErrorText").classList.add("hidden");
-      document.getElementById("noteInput").value = "";
-      document.getElementById("quickScoresInput").value = "";
-
-      // Bepaal logische volgende speelweek op basis van hoogste ingevoerde week
-      const maxWeek = state.sessions.reduce((max, s) => Math.max(max, s.week), 14);
-      document.getElementById("weekInput").value = maxWeek + 1;
-
-      createGameInputBoxes(["", "", ""]);
-    }
-
-    function startEditingSession(sessionId) {
-      const sess = state.sessions.find((s) => s.id === sessionId);
-      if (!sess) return;
-
-      document.getElementById("editingSessionId").value = sess.id;
-      document.getElementById("weekInput").value = sess.week;
-      document.getElementById("leagueSelect").value = sess.league;
-      document.getElementById("noteInput").value = sess.note || "";
-      document.getElementById("quickScoresInput").value = sess.scores.join(", ");
-
-      switchInputMode("individual");
-      createGameInputBoxes(sess.scores);
-
-      document.getElementById("formTitle").textContent = `Speelweek ${sess.week} (${sess.league}) bewerken`;
-      document.getElementById("submitSessionBtn").textContent = "Wijzigingen opslaan";
-      document.getElementById("cancelEditBtn").classList.remove("hidden");
-      document.getElementById("formErrorText").classList.add("hidden");
-
-      document.getElementById("sessionForm").scrollIntoView({ behavior: "smooth", block: "center" });
-    }
-
-    // =========================================================================
-    // SPEELWEKEN FILTEREN, SORTEREN & RENDEREN
-    // =========================================================================
-    function renderSessions() {
-      const listEl = document.getElementById("sessionsList");
-      const emptyEl = document.getElementById("emptySessionsState");
-      const countSubtitle = document.getElementById("sessionsCountSubtitle");
-
-      // Filteren op competitie
-      let filtered = state.sessions.filter((s) => {
-        if (state.filterLeague === "ALL") return true;
-        return s.league === state.filterLeague;
-      });
-
-      // Sorteren
-      filtered = filtered.slice().sort((a, b) => {
-        if (state.sortBy === "week-asc") {
-          return a.week - b.week;
-        }
-        if (state.sortBy === "avg-desc") {
-          const avgA = a.scores.reduce((x, y) => x + y, 0) / a.scores.length;
-          const avgB = b.scores.reduce((x, y) => x + y, 0) / b.scores.length;
-          return avgB - avgA || b.week - a.week;
-        }
-        // Standaard: week-desc (nieuwste eerst)
-        return b.week - a.week;
-      });
-
-      countSubtitle.textContent = `${filtered.length} ${filtered.length === 1 ? "sessie" : "sessies"} weergegeven`;
-      listEl.innerHTML = "";
-
-      if (filtered.length === 0) {
-        emptyEl.classList.remove("hidden");
-        return;
-      }
-
-      emptyEl.classList.add("hidden");
-
-      filtered.forEach((sess) => {
-        const pins = sess.scores.reduce((a, b) => a + b, 0);
-        const gamesCount = sess.scores.length;
-        const avgStr = formatAverage(pins, gamesCount);
-        const style = LEAGUE_STYLES[sess.league] || LEAGUE_STYLES.Duo;
-
-        const row = document.createElement("article");
-        row.className = "bg-slateDark/70 border border-slateBorder rounded-2xl p-4 flex flex-col md:flex-row md:items-center md:justify-between gap-3.5 transition hover:border-slate-500";
-
-        // Linkerdeel: Week, Competitie-badge, losse scores en notitie
-        const leftDiv = document.createElement("div");
-        leftDiv.className = "space-y-2 min-w-0";
-
-        const badgesRow = document.createElement("div");
-        badgesRow.className = "flex flex-wrap items-center gap-2";
-        badgesRow.innerHTML = `
-          <span class="px-2.5 py-1 rounded-lg bg-slatePanel border border-slateBorder text-xs font-extrabold text-slate-100">
-            Week ${sess.week}
-          </span>
-          <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${style.badge}">
-            <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>
-            ${sess.league}
-          </span>
-          ${sess.note ? `<span class="text-xs text-slate-400 italic truncate max-w-xs">“${escapeHtml(sess.note)}”</span>` : ""}
-        `;
-
-        // Losse score-chips
-        const scoresRow = document.createElement("div");
-        scoresRow.className = "flex flex-wrap items-center gap-1.5";
-        sess.scores.forEach((score, i) => {
-          const isHigh = score >= 200;
-          const chip = document.createElement("span");
-          chip.className = isHigh
-            ? "px-2.5 py-1 rounded-lg text-xs font-extrabold bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 tabular-nums"
-            : "px-2.5 py-1 rounded-lg text-xs font-bold bg-slatePanel text-slate-200 border border-slateBorder tabular-nums";
-          chip.title = `Game ${i + 1}`;
-          chip.textContent = score;
-          scoresRow.appendChild(chip);
-        });
-
-        leftDiv.appendChild(badgesRow);
-        leftDiv.appendChild(scoresRow);
-
-        // Rechterdeel: Totalen, sessiegemiddelde en actieknoppen
-        const rightDiv = document.createElement("div");
-        rightDiv.className = "flex flex-wrap items-center justify-between md:justify-end gap-4 pt-2.5 md:pt-0 border-t md:border-t-0 border-slateBorder/70";
-
-        rightDiv.innerHTML = `
-          <div class="flex items-center gap-4 text-xs sm:text-sm tabular-nums">
-            <div>
-              <span class="text-slate-400 block text-[11px]">Pins (${gamesCount}g)</span>
-              <strong class="text-slate-100 font-bold">${formatInt(pins)}</strong>
-            </div>
-            <div>
-              <span class="text-slate-400 block text-[11px]">Gemiddelde</span>
-              <strong class="text-base sm:text-lg font-extrabold ${style.accentText}">${avgStr}</strong>
-            </div>
-          </div>
-
-          <div class="flex items-center gap-1.5">
-            <button
-              type="button"
-              data-edit-id="${sess.id}"
-              class="edit-session-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-slatePanel text-slate-200 border border-slateBorder hover:border-skyAccent transition"
-            >
-              Bewerken
-            </button>
-            <button
-              type="button"
-              data-delete-id="${sess.id}"
-              class="delete-session-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-red-500/10 text-red-300 border border-red-500/25 hover:bg-red-500/20 transition"
-            >
-              Verwijderen
-            </button>
-          </div>
-        `;
-
-        row.appendChild(leftDiv);
-        row.appendChild(rightDiv);
-        listEl.appendChild(row);
-      });
-
-      // Koppel knoppen voor bewerken en verwijderen
-      document.querySelectorAll(".edit-session-btn").forEach((btn) => {
-        btn.addEventListener("click", () => startEditingSession(btn.dataset.editId));
-      });
-
-      document.querySelectorAll(".delete-session-btn").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const id = btn.dataset.deleteId;
-          const target = state.sessions.find((s) => s.id === id);
-          if (!target) return;
-          openConfirmDialog(
-            "Speelsessie verwijderen?",
-            `Weet je zeker dat je Week ${target.week} (${target.league}) wilt verwijderen?`,
-            () => {
-              state.sessions = state.sessions.filter((s) => s.id !== id);
-              saveState();
-              renderStats();
-              renderSessions();
-              showToast(`Week ${target.week} (${target.league}) is verwijderd.`);
-            }
-          );
-        });
-      });
-    }
-
-    function escapeHtml(str) {
-      return str
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
-
-    // =========================================================================
-    // STARTBALANS MODAL LOGICA
-    // =========================================================================
-    function openBaselineModal() {
-      const container = document.getElementById("baselineInputsContainer");
-      container.innerHTML = "";
-
-      LEAGUES.forEach((lg) => {
-        const base = state.baseline[lg];
-        const style = LEAGUE_STYLES[lg];
-        const block = document.createElement("div");
-        block.className = "bg-slateDark/80 border border-slateBorder rounded-xl p-3.5 space-y-2.5";
-        block.innerHTML = `
-          <div class="flex items-center justify-between">
-            <span class="inline-flex items-center gap-1.5 text-xs font-bold px-2.5 py-0.5 rounded-full border ${style.badge}">
-              ${lg}
-            </span>
-            <span class="text-xs text-slate-400">Huidig gem.: ${formatAverage(base.pins, base.games)}</span>
-          </div>
-          <div class="grid grid-cols-3 gap-2.5">
-            <div>
-              <label class="block text-[11px] text-slate-400 mb-1">Games</label>
-              <input type="number" min="0" data-base-league="${lg}" data-base-field="games" value="${base.games}"
-                class="w-full bg-slatePanel text-slate-50 border border-slateBorder rounded-lg px-2.5 py-1.5 text-sm font-bold" />
-            </div>
-            <div>
-              <label class="block text-[11px] text-slate-400 mb-1">Totaal Pins</label>
-              <input type="number" min="0" data-base-league="${lg}" data-base-field="pins" value="${base.pins}"
-                class="w-full bg-slatePanel text-slate-50 border border-slateBorder rounded-lg px-2.5 py-1.5 text-sm font-bold" />
-            </div>
-            <div>
-              <label class="block text-[11px] text-slate-400 mb-1">Hoogste game</label>
-              <input type="number" min="0" max="300" data-base-league="${lg}" data-base-field="highGame" value="${base.highGame}"
-                class="w-full bg-slatePanel text-slate-50 border border-slateBorder rounded-lg px-2.5 py-1.5 text-sm font-bold" />
-            </div>
-          </div>
-        `;
-        container.appendChild(block);
-      });
-
-      document.getElementById("baselineModal").classList.remove("hidden");
-    }
-
-    function closeBaselineModal() {
-      document.getElementById("baselineModal").classList.add("hidden");
-    }
-
-    // =========================================================================
-    // EVENT LISTENERS INITIALISEREN
-    // =========================================================================
-    // 1. Startstand t/m week 14 laden
-    document.getElementById("loadWeek14Btn").addEventListener("click", () => {
-      openConfirmDialog(
-        "Startstand t/m week 14 laden?",
-        "Hiermee worden de totalen t/m week 13 als startbalans ingesteld en week 14 (Duo & Quattro) als losse sessies geladen (totaal 73 games, 13.536 pins, gemiddelde 185,4). Bestaande gegevens worden overschreven.",
-        () => {
-          state.baseline = JSON.parse(JSON.stringify(PRESET_WEEK14_DATA.baseline));
-          state.sessions = JSON.parse(JSON.stringify(PRESET_WEEK14_DATA.sessions));
-          saveState();
-          renderStats();
-          renderSessions();
-          resetSessionForm();
-          showToast("Startstand t/m week 14 geladen (73 games • 13.536 pins • gem. 185,4).");
-        }
-      );
-    });
-
-    // 2. Invoermodus schakelen & +/- game vakjes
-    document.getElementById("modeIndividualBtn").addEventListener("click", () => switchInputMode("individual"));
-    document.getElementById("modeQuickBtn").addEventListener("click", () => switchInputMode("quick"));
-
-    document.getElementById("addGameInputBtn").addEventListener("click", () => {
-      const current = Array.from(document.querySelectorAll(".game-score-input")).map((el) => el.value);
-      if (current.length >= 12) return;
-      current.push("");
-      createGameInputBoxes(current);
-    });
-
-    document.getElementById("removeGameInputBtn").addEventListener("click", () => {
-      const current = Array.from(document.querySelectorAll(".game-score-input")).map((el) => el.value);
-      if (current.length <= 1) return;
-      current.pop();
-      createGameInputBoxes(current);
-    });
-
-    document.getElementById("quickScoresInput").addEventListener("input", updateLiveScorePreview);
-    document.getElementById("cancelEditBtn").addEventListener("click", resetSessionForm);
-
-    // 3. Formulier verzenden (nieuwe sessie of bewerking opslaan)
-    document.getElementById("sessionForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      const errEl = document.getElementById("formErrorText");
-      errEl.classList.add("hidden");
-
-      const weekVal = parseInt(document.getElementById("weekInput").value, 10);
-      if (!weekVal || weekVal < 1 || weekVal > 60) {
-        errEl.textContent = "Vul een geldige speelweek in (1 t/m 60).";
-        errEl.classList.remove("hidden");
-        return;
-      }
-
-      const leagueVal = document.getElementById("leagueSelect").value;
-      if (!LEAGUES.includes(leagueVal)) {
-        errEl.textContent = "Kies een geldige competitie (Duo, BBC, LHL of Quattro).";
-        errEl.classList.remove("hidden");
-        return;
-      }
-
-      const rawTokens = state.inputMode === "individual"
-        ? getIndividualScoresFromInputs()
-        : parseQuickScoresString(document.getElementById("quickScoresInput").value);
-
-      const validation = validateAndParseScores(rawTokens);
-      if (validation.error) {
-        errEl.textContent = validation.error;
-        errEl.classList.remove("hidden");
-        return;
-      }
-
-      const noteVal = document.getElementById("noteInput").value.trim();
-      const editingId = document.getElementById("editingSessionId").value;
-
-      if (editingId) {
-        const idx = state.sessions.findIndex((s) => s.id === editingId);
-        if (idx !== -1) {
-          state.sessions[idx] = {
-            ...state.sessions[idx],
-            week: weekVal,
-            league: leagueVal,
-            scores: validation.scores,
-            note: noteVal
-          };
-          showToast(`Speelweek ${weekVal} (${leagueVal}) is bijgewerkt.`);
-        }
-      } else {
-        state.sessions.push({
-          id: generateId(),
-          week: weekVal,
-          league: leagueVal,
-          scores: validation.scores,
-          note: noteVal
-        });
-        showToast(`Speelweek ${weekVal} (${leagueVal}) toegevoegd!`);
-      }
-
-      saveState();
-      renderStats();
-      renderSessions();
-      resetSessionForm();
-    });
-
-    // 4. Filter- en sorteerknoppen
-    document.querySelectorAll(".filter-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        state.filterLeague = btn.dataset.filter;
-        document.querySelectorAll(".filter-btn").forEach((b) => {
-          if (b.dataset.filter === state.filterLeague) {
-            b.className = "filter-btn px-3 py-1.5 rounded-lg bg-skyAccent text-slate-950 transition";
-          } else {
-            b.className = "filter-btn px-3 py-1.5 rounded-lg text-slate-300 hover:text-white transition";
-          }
-        });
-        renderSessions();
-      });
-    });
-
-    document.getElementById("sortSelect").addEventListener("change", (e) => {
-      state.sortBy = e.target.value;
-      renderSessions();
-    });
-
-    // 5. Startbalans modal acties
-    document.getElementById("editBaselineBtn").addEventListener("click", openBaselineModal);
-    document.getElementById("closeBaselineModalBtn").addEventListener("click", closeBaselineModal);
-    document.getElementById("cancelBaselineModalBtn").addEventListener("click", closeBaselineModal);
-
-    document.getElementById("baselineForm").addEventListener("submit", (e) => {
-      e.preventDefault();
-      LEAGUES.forEach((lg) => {
-        const gamesInp = document.querySelector(`[data-base-league="${lg}"][data-base-field="games"]`);
-        const pinsInp = document.querySelector(`[data-base-league="${lg}"][data-base-field="pins"]`);
-        const highInp = document.querySelector(`[data-base-league="${lg}"][data-base-field="highGame"]`);
-
-        state.baseline[lg] = {
-          games: Math.max(0, parseInt(gamesInp.value, 10) || 0),
-          pins: Math.max(0, parseInt(pinsInp.value, 10) || 0),
-          highGame: Math.max(0, Math.min(300, parseInt(highInp.value, 10) || 0))
-        };
-      });
-
-      saveState();
-      renderStats();
-      closeBaselineModal();
-      showToast("Startbalans opgeslagen.");
-    });
-
-    document.getElementById("clearBaselineBtn").addEventListener("click", () => {
-      openConfirmDialog(
-        "Startbalans op 0 zetten?",
-        "Weet je zeker dat je de startbalans van week 1 t/m 13 voor alle competities wilt wissen?",
-        () => {
-          LEAGUES.forEach((lg) => {
-            state.baseline[lg] = { games: 0, pins: 0, highGame: 0 };
-          });
-          saveState();
-          renderStats();
-          showToast("Startbalans op 0 gezet.", "warning");
-        }
-      );
-    });
-
-    // 6. Back-up / Herstel modal acties
-    document.getElementById("openBackupModalBtn").addEventListener("click", () => {
-      const payload = JSON.stringify({
-        exportedAt: new Date().toISOString(),
-        baseline: state.baseline,
-        sessions: state.sessions
-      }, null, 2);
-      document.getElementById("jsonBackupTextarea").value = payload;
-      document.getElementById("backupModal").classList.remove("hidden");
-    });
-
-    document.getElementById("closeBackupModalBtn").addEventListener("click", () => {
-      document.getElementById("backupModal").classList.add("hidden");
-    });
-
-    document.getElementById("copyJsonBtn").addEventListener("click", () => {
-      const textarea = document.getElementById("jsonBackupTextarea");
-      textarea.select();
-      textarea.setSelectionRange(0, 99999);
-      try {
-        document.execCommand("copy");
-        showToast("JSON-tekst gekopieerd naar het klembord!");
+        localStorage.removeItem(AUTH_STORAGE_KEY);
+        sessionStorage.removeItem(AUTH_STORAGE_KEY);
       } catch (err) {
-        showToast("Kopiëren mislukt; selecteer en kopieer de tekst handmatig.", "warning");
+        // Negeer opslagfouten
       }
-    });
-
-    document.getElementById("downloadJsonBtn").addEventListener("click", () => {
-      const jsonStr = document.getElementById("jsonBackupTextarea").value;
-      const blob = new Blob([jsonStr], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      const dateStr = new Date().toISOString().slice(0, 10);
-      a.href = url;
-      a.download = `bowling-overzicht-${dateStr}.json`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-      showToast("JSON-bestand gedownload.");
-    });
-
-    document.getElementById("importJsonFileInput").addEventListener("change", (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = (ev) => {
-        document.getElementById("jsonBackupTextarea").value = ev.target.result;
-        showToast("Bestand geladen in het tekstvak. Klik op 'Gegevens herstellen' om toe te passen.");
-      };
-      reader.readAsText(file);
-    });
-
-    document.getElementById("importJsonTextBtn").addEventListener("click", () => {
-      try {
-        const raw = document.getElementById("jsonBackupTextarea").value.trim();
-        const parsed = JSON.parse(raw);
-
-        if (!parsed || typeof parsed !== "object" || (!parsed.baseline && !Array.isArray(parsed.sessions))) {
-          throw new Error("Ongeldige structuur");
-        }
-
-        if (parsed.baseline) {
-          LEAGUES.forEach((lg) => {
-            const b = parsed.baseline[lg] || { games: 0, pins: 0, highGame: 0 };
-            state.baseline[lg] = {
-              games: Math.max(0, parseInt(b.games, 10) || 0),
-              pins: Math.max(0, parseInt(b.pins, 10) || 0),
-              highGame: Math.max(0, Math.min(300, parseInt(b.highGame, 10) || 0))
-            };
-          });
-        }
-
-        if (Array.isArray(parsed.sessions)) {
-          state.sessions = parsed.sessions
-            .filter((s) => s && LEAGUES.includes(s.league) && Array.isArray(s.scores) && s.scores.length > 0)
-            .map((s) => ({
-              id: s.id || generateId(),
-              week: Math.max(1, parseInt(s.week, 10) || 1),
-              league: s.league,
-              scores: s.scores.map((sc) => Math.max(0, Math.min(300, parseInt(sc, 10) || 0))),
-              note: typeof s.note === "string" ? s.note.trim() : ""
-            }));
-        }
-
-        saveState();
-        renderStats();
-        renderSessions();
-        document.getElementById("backupModal").classList.add("hidden");
-        showToast("Gegevens succesvol hersteld uit JSON!");
-      } catch (err) {
-        showToast("Ongeldige JSON-tekst. Controleer of je de volledige back-up hebt geplakt.", "warning");
-      }
-    });
-
-    // 7. Bevestigingsdialoog knoppen
-    document.getElementById("confirmDialogCancelBtn").addEventListener("click", closeConfirmDialog);
-    document.getElementById("confirmDialogOkBtn").addEventListener("click", () => {
-      if (typeof confirmCallback === "function") {
-        confirmCallback();
-      }
-      closeConfirmDialog();
+      showLoginScreen();
     });
 
     // =========================================================================
@@ -1421,6 +643,12 @@
     renderStats();
     renderSessions();
     resetSessionForm();
+
+    if (checkAuthState()) {
+      showMainApp();
+    } else {
+      showLoginScreen();
+    }
   </script>
 </body>
 </html>
